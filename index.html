@@ -14,12 +14,16 @@
         <style>
             :root {
                 --cell: 52px; /* マス一辺 */
-                /* 画面表示用の色（目に優しい青系） */
-                --line-solid: #2563eb; /* 外枠：濃い青 */
-                --line-dash: #93c5fd; /* 中の点線：薄い青 */
+
+                /* 画面表示用（青系） */
+                --line-solid: #2563eb; /* マス目（外枠） */
+                --line-dash: #60a5fa; /* 1マス内（点線） */
                 --frame: #2563eb; /* 用紙外枠 */
 
-                --thin: 1px; /* 線の太さ */
+                /* 線幅（画面用） */
+                --solid-w: 0.85px; /* マス目：やや細め */
+                --dash-w: 1.05px; /* 1マス内：やや太め */
+
                 --maxw: 1120px;
                 --gap: 16px;
 
@@ -28,13 +32,15 @@
                     "HGS教科書体", "HG教科書体", "Klee One", "Noto Serif JP",
                     serif;
             }
+
             * {
                 box-sizing: border-box;
             }
+
             body {
                 margin: 0;
                 background: #fff;
-                color: #111;
+                color: #000;
                 font-family: var(--font-kyokasho);
                 -webkit-font-smoothing: antialiased;
                 text-rendering: optimizeLegibility;
@@ -101,6 +107,7 @@
             main#pages {
                 display: block;
             }
+
             .page {
                 max-width: var(--maxw);
                 margin: 0 auto 24px;
@@ -120,6 +127,8 @@
                 border: 3px solid var(--frame);
                 border-radius: 10px;
                 padding: 10px;
+                break-inside: avoid;
+                page-break-inside: avoid;
             }
             .title {
                 text-align: center;
@@ -143,19 +152,21 @@
                 display: block;
                 pointer-events: none;
             }
+
             /* 実線（マスの外枠） */
             .gridSVG path.solid {
                 stroke: var(--line-solid);
-                stroke-width: var(--thin);
+                stroke-width: var(--solid-w);
                 fill: none;
                 shape-rendering: crispEdges;
                 vector-effect: non-scaling-stroke;
             }
+
             /* 点線（マスの中心線） */
             .gridSVG path.dashed {
                 stroke: var(--line-dash);
-                stroke-width: var(--thin);
-                stroke-dasharray: 2 2; /* 点線の間隔 */
+                stroke-width: var(--dash-w);
+                stroke-dasharray: 2 2;
                 fill: none;
                 shape-rendering: crispEdges;
                 vector-effect: non-scaling-stroke;
@@ -182,45 +193,61 @@
                 font-size: calc(var(--cell) * 0.56);
                 line-height: 1;
                 background: transparent;
-                color: #111;
+                color: #000;
                 font-family: var(--font-kyokasho);
                 writing-mode: vertical-rl;
                 text-orientation: mixed;
                 font-feature-settings: "vert" 1, "vkna" 1;
             }
 
-            /* ── 印刷設定（ここを強化） ── */
+            /* ── 印刷設定（PDF/印刷） ── */
             @media print {
                 @page {
-                    size: A4;
+                    size: A4 landscape;
                     margin: 10mm;
                 }
+
                 header {
-                    display: none;
+                    display: none !important;
                 }
+
                 .page {
-                    padding: 0;
-                    max-width: none;
-                    gap: var(--gap);
+                    padding: 0 !important;
+                    max-width: none !important;
+                    gap: 10px !important;
+                }
+
+                .sheet {
+                    border-radius: 8px !important;
+                    padding: 8px !important;
+                    break-inside: avoid !important;
+                    page-break-inside: avoid !important;
+                    border-width: 4px !important;
                 }
 
                 :root {
-                    /* 白黒印刷ではっきりと出る色に強制変更 */
-                    --line-solid: #000000 !important; /* 真っ黒 */
-                    --line-dash: #666666 !important; /* 濃いグレー */
-                    --frame: #000000 !important; /* 外枠も黒 */
+                    /* 白黒印刷 */
+                    --line-solid: #000000 !important;
+                    --line-dash: #111111 !important;
+                    --frame: #000000 !important;
+
+                    /* ★PDF出力時の線幅だけ微調整（ここが今回の変更点） */
+                    --solid-w: 1.34px !important; /* マス目：僅かに細く（例：1.45 → 1.35） */
+                    --dash-w: 1.34px !important; /* 1マス内：僅かに太く（例：1.20 → 1.28） */
                 }
 
-                /* 線が細くなりすぎないように調整 */
+                /* 念のため（環境差で変わるのを防ぐ） */
                 .gridSVG path.solid {
-                    stroke-width: 0.8px !important;
+                    stroke-width: var(--solid-w) !important;
                 }
                 .gridSVG path.dashed {
-                    stroke-width: 0.8px !important;
+                    stroke-width: var(--dash-w) !important;
+                    stroke-dasharray: 2 2 !important;
                 }
             }
         </style>
     </head>
+
     <body>
         <header>
             <textarea
@@ -271,7 +298,9 @@
                 <button class="print" onclick="window.print()">印刷</button>
             </div>
         </header>
+
         <main id="pages"></main>
+
         <script>
             const $ = (s) => document.querySelector(s);
             const root = document.documentElement;
@@ -298,7 +327,6 @@
                 );
             }
 
-            /* 文字列処理（前回と同じ） */
             function sanitizeInput(raw) {
                 let s = (raw || "").normalize("NFC");
                 s = s.replace(/\r\n?/g, "\n").replace(/\t/g, " ");
@@ -320,20 +348,18 @@
                 return Array.from(s);
             }
 
-            /* DOM生成 */
             function makeSheet(title) {
                 const sec = document.createElement("section");
                 sec.className = "sheet";
-                /* SVG内に2つのpath（実線用と点線用）を用意 */
                 sec.innerHTML = `
-    <div class="title">${title}</div>
-    <div class="gridArea">
-      <svg class="gridSVG" aria-hidden="true">
-        <path class="dashed" d="" />
-        <path class="solid" d="" />
-      </svg>
-      <div class="cols"></div>
-    </div>`;
+          <div class="title">${title}</div>
+          <div class="gridArea">
+            <svg class="gridSVG" aria-hidden="true">
+              <path class="dashed" d="" />
+              <path class="solid" d="" />
+            </svg>
+            <div class="cols"></div>
+          </div>`;
                 return sec;
             }
 
@@ -351,7 +377,6 @@
                 const leftArea = leftSheet.querySelector(".gridArea");
                 const rightArea = rightSheet.querySelector(".gridArea");
 
-                // シート幅から列数計算
                 const sheetWidth = leftSheet.clientWidth;
                 const cs = getComputedStyle(leftSheet);
                 const pad =
@@ -400,7 +425,6 @@
                 return d;
             }
 
-            /* グリッド描画のロジック変更：実線(Box)と点線(Cross)を分けて描画 */
             function drawGrid(svg, cols, rows, cell) {
                 const w = Math.round(cols * cell),
                     h = Math.round(rows * cell);
@@ -412,36 +436,30 @@
                 svg.setAttribute("width", w);
                 svg.setAttribute("height", h);
 
-                let dSolid = ""; // 実線（マスの枠）
-                let dDash = ""; // 点線（中心線：十字リーダー）
+                let dSolid = "";
+                let dDash = "";
 
-                // 1. 縦線
                 for (let x = 0; x <= w; x += cell) {
-                    dSolid += `M${x} 0V${h}`; // マスの区切り
+                    dSolid += `M${x} 0V${h}`;
                     if (x < w) {
-                        // マスの中央線
                         let cx = x + cell / 2;
                         dDash += `M${cx} 0V${h}`;
                     }
                 }
-                // 2. 横線
                 for (let y = 0; y <= h; y += cell) {
-                    dSolid += `M0 ${y}H${w}`; // マスの区切り
+                    dSolid += `M0 ${y}H${w}`;
                     if (y < h) {
-                        // マスの中央線
                         let cy = y + cell / 2;
                         dDash += `M0 ${cy}H${w}`;
                     }
                 }
 
-                // SVG内の path 要素に反映
                 const pathSolid = svg.querySelector("path.solid");
                 const pathDash = svg.querySelector("path.dashed");
                 if (pathSolid) pathSolid.setAttribute("d", dSolid);
                 if (pathDash) pathDash.setAttribute("d", dDash);
             }
 
-            /* メイン描画 */
             function render() {
                 pagesEl.innerHTML = "";
                 const cell =
@@ -500,7 +518,6 @@
                 }
             }
 
-            // 初回実行
             root.style.setProperty("--cell", sizeEl.value + "px");
             sizeVal.textContent = sizeEl.value + "px";
             render();
